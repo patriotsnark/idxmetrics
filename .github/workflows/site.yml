@@ -1,0 +1,40 @@
+name: Site and prices
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "11,41 2,3 * * 1-5"
+    - cron: "24,54 9,10,12,15 * * 1-5"
+  workflow_dispatch:
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency:
+  group: site
+jobs:
+  prices:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    outputs:
+      go: ${{ steps.p.outputs.go }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: p
+        run: bash scripts/update.sh
+  deploy:
+    needs: prices
+    if: needs.prices.outputs.go == 'true'
+    runs-on: ubuntu-latest
+    environment: github-pages
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: main
+      - id: c
+        uses: actions/configure-pages@v6
+      - run: BASE="${{ steps.c.outputs.base_url }}" bash scripts/build.sh
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: _site
+      - uses: actions/deploy-pages@v5
