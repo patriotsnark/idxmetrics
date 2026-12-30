@@ -13,8 +13,14 @@ const NAVY = [11, 47, 107], BLUE = [20, 86, 200], INK = [12, 27, 51], MUT = [86,
 const rgb = h => [1, 3, 5].map(i => parseInt(h.substr(i, 2), 16));
 class Doc {
   constructor(title) { this.d = new window.jspdf.jsPDF({ unit: 'mm', format: 'a4', compress: true }); this.t = title; this.w = 210; this.m = 16; this.y = 0; this.head(); this.d.setProperties({ title, author: 'IDXMetrics', subject: src() }) }
-  font(s, b, c = INK) { this.d.setFont('helvetica', b ? 'bold' : 'normal').setFontSize(s).setTextColor(...c); return this }
-  text(s, x, y, o) { this.d.text(String(s).replace(/[\u2212\u2013]/g, '-').replace(/\u00a0/g, ' '), x, y, o); return this }
+  font(s, b, c = INK) { this.b = b; this.d.setFont('helvetica', b ? 'bold' : 'normal').setFontSize(s).setTextColor(...c); return this }
+  text(s, x, y, o) {
+    s = String(s).replace(/[\u2212\u2013]/g, '-').replace(/\u00a0/g, ' '); const ms = lang === 'id' ? [...s.matchAll(FX)] : []; if (!ms.length) { this.d.text(s, x, y, o); return this }
+    /* foreign terms in italics: draw the line piece by piece */
+    const run = []; let i = 0; for (const m of ms) { run.push([s.slice(i, m.index), 0], [m[0], 1]); i = m.index + m[0].length } run.push([s.slice(i), 0]);
+    const st = k => this.d.setFont('helvetica', k ? this.b ? 'bolditalic' : 'italic' : this.b ? 'bold' : 'normal'), wd = run.map(([t, k]) => { st(k); return this.d.getTextWidth(t) }), all = wd.reduce((a, b) => a + b, 0); let p = x - (o?.align === 'right' ? all : o?.align === 'center' ? all / 2 : 0);
+    run.forEach(([t, k], j) => { if (t) { st(k); this.d.text(t, p, y) } p += wd[j] }); st(0); return this
+  }
   head() { const d = this.d; d.setFillColor(...NAVY).rect(this.m, 11, 7.5, 7.5, 'F'); d.setDrawColor(111, 155, 230).setLineWidth(.45); [2.05, 3.75, 5.45].forEach((x, i) => { d.line(this.m + x, 12.3, this.m + x, 17.2); d.setFillColor(255, 255, 255).circle(this.m + x, 15.7 - i * 1.25, .85, 'F') }); this.font(12, 1, NAVY).text('IDX', this.m + 10, 16.6); const w = d.getTextWidth('IDX'); this.font(12, 0, NAVY).text('Metrics', this.m + 10 + w, 16.6); this.font(8, 0, MUT).text(when(), this.w - this.m, 16.4, { align: 'right' }); d.setDrawColor(...NAVY).setLineWidth(.5).line(this.m, 22, this.w - this.m, 22); this.y = 32 }
   need(h) { if (this.y + h > 276) { this.d.addPage(); this.head() } return this }
   h2(s) { this.need(26); this.y += 4; this.font(13, 1).text(s, this.m, this.y); this.y += 7; return this }
@@ -26,10 +32,10 @@ class Doc {
     hd(); rows.forEach((r, ri) => { if (this.y + 7 > 276) { this.d.addPage(); this.head(); hd() } if (r.sec) { this.y += 2.5; this.font(9.5, 1, NAVY).text(r.sec, this.m, this.y); this.y += 2; this.d.setDrawColor(...NAVY).setLineWidth(.25).line(this.m, this.y, this.w - this.m, this.y); this.y += 4.6; return } r.forEach((v, i) => { const b = hl?.(ri, i); this.font(8.5, b || i === 0, b && i ? BLUE : INK); const w = cols[i].w / sum * tw - 1.5; this.text(this.fit(v ?? '', w), i ? X[i] + cols[i].w / sum * tw - 1 : X[i], this.y, i ? { align: 'right' } : {}) }); this.y += 1.9; this.d.setDrawColor(...LINE).setLineWidth(.15).line(this.m, this.y, this.w - this.m, this.y); this.y += 4.3 }); this.y += 2; return this
   }
   ruler(g, k, dots, label, right, sub) {
-    this.need(11); const x0 = 72, w = 84, y = this.y, d = this.d; this.font(9, 1).text(label, this.m, y); if (sub) this.font(7, 0, MUT).text(this.fit(sub, 53), this.m, y + 3.4);
+    this.need(11); const x0 = 71, w = 78, y = this.y, d = this.d; this.font(9, 1).text(label, this.m, y); if (sub) this.font(7, 0, MUT).text(this.fit(sub, 53), this.m, y + 3.4);
     d.setDrawColor(...TICK).setLineWidth(.2); [...new Set(arr(g, k).map(v => posR(g, k, v).toFixed(1)))].forEach(p => d.line(x0 + p / 100 * w, y - 2.4, x0 + p / 100 * w, y + 1.4)); const m = med(g, k); if (ok(m)) { const p = x0 + posR(g, k, m) / 100 * w; d.setDrawColor(...INK).setLineWidth(.45).line(p, y - 3.4, p, y + 2.4) }
     dots.forEach((q, i) => { if (ok(q.v)) { d.setFillColor(...(q.c || BLUE)).setDrawColor(255, 255, 255).setLineWidth(.5).circle(x0 + posR(g, k, q.v) / 100 * w, y - .5 + (dots.length > 1 ? (i - (dots.length - 1) / 2) * 1 : 0), 1.7, 'FD') } });
-    if (right) { this.font(10, 1).text(right[0], 176, y, { align: 'right' }); this.font(7, 0, MUT).text(right[1], this.w - this.m, y - 1.2, { align: 'right' }).text(right[2], this.w - this.m, y + 2, { align: 'right' }) }
+    if (right) { this.font(10, 1).text(right[0], 167.5, y, { align: 'right' }); this.font(7, 0, MUT).text(right[1], this.w - this.m, y - 1.2, { align: 'right' }).text(right[2], this.w - this.m, y + 2, { align: 'right' }) }
     this.y += 4.6; d.setDrawColor(...LINE).setLineWidth(.15).line(this.m, this.y, this.w - this.m, this.y); this.y += 5.4
   }
   bars(x, y, w, h, title, xs, v, f) { const d = this.d, a = [0, ...v.filter(ok)], hi = Math.max(...a), lo = Math.min(...a), k = (h - 16) / ((hi - lo) || 1), Y = q => y + 10 + (hi - q) * k, n = xs.length, bw = Math.min(11, w / n - 2); this.font(9, 1).text(title, x, y); xs.forEach((s, i) => { const c = x + (i + .5) * w / n; this.font(6.5, 0, MUT).text(s, c, y + h, { align: 'center' }); if (!ok(v[i])) return; d.setFillColor(...(v[i] < 0 ? [196, 97, 75] : i === n - 1 ? BLUE : [143, 179, 234])).rect(c - bw / 2, Math.min(Y(v[i]), Y(0)), bw, Math.max(.3, Math.abs(Y(v[i]) - Y(0))), 'F'); this.font(6.2, 1).text(f(v[i]), c, v[i] < 0 ? Y(v[i]) + 2.6 : Y(v[i]) - 1, { align: 'center' }) }); d.setDrawColor(...MUT).setLineWidth(.2).line(x, Y(0), x + w, Y(0)) }
