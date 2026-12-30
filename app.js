@@ -1,4 +1,5 @@
 'use strict';
+const VER = (document.currentScript?.src.match(/\?v=\w+$/) || [''])[0]; /* set at publish time, so browsers never mix old and new files */
 const D = window.IM, $ = (s, r = document) => r.querySelector(s), $$ = (s, r = document) => [...r.querySelectorAll(s)];
 let lang = 'id'; try { lang = localStorage.getItem('im-lang') || 'id' } catch (e) { }
 const L = (id, en) => lang === 'id' ? id : en, T = a => a[lang === 'id' ? 0 : 1];
@@ -375,7 +376,7 @@ function drawPx(e) {
   const id = $('[data-ch]', box); if (id) charts[id.dataset.ch].full = x.map(mlab);
 }
 const DT = {}, wait = {}; window.IMD = (k, d) => { DT[k] = d; wait[k]?.(d) };
-const detail = k => DT[k] ? Promise.resolve(DT[k]) : (detail[k] ||= new Promise((y, n) => { wait[k] = y; const s = document.createElement('script'); s.src = `data/${k}.js`; s.onerror = n; document.head.append(s) }));
+const detail = k => DT[k] ? Promise.resolve(DT[k]) : (detail[k] ||= new Promise((y, n) => { wait[k] = y; const s = document.createElement('script'); s.src = `data/${k}.js` + VER; s.onerror = n; document.head.append(s) }));
 async function drawFin(e) {
   let d; try { d = (await detail(e.s))[e.c] || {} } catch (x) { const f = $('#fin'); if (f) f.innerHTML = `<p class="mut">${L('Data laporan keuangan gagal dimuat; coba muat ulang halaman', 'Financial data did not load; try refreshing the page')}</p>`; return }
   if (route().c !== e.c || !$('#fin')) return; const a = d.a || [], q = d.q || [], fb = v => { const m = Math.abs(v); return m >= 1e3 ? nf(v / 1e3, m >= 1e5 ? 0 : 1) + (lang === 'id' ? ' T' : ' tn') : nf(v, m >= 100 ? 0 : 1) + (lang === 'id' ? ' M' : ' bn') }, ql = s => L('Kuartal ', 'Q') + '', qx = s => (lang === 'id' ? 'K' : 'Q') + Math.ceil(+s.slice(5) / 3) + ' ' + s.slice(2, 4), Q8 = q.slice(-8);
@@ -462,6 +463,6 @@ async function load() {
 }
 /* report.js arrives only when someone downloads */
 const script = u => script[u] ||= new Promise((y, n) => { const s = document.createElement('script'); s.src = u; s.onload = y; s.onerror = () => { delete script[u]; n(u) }; document.head.append(s) });
-async function report(w) { await script('report.js'); if (w[0] === 'p') await script('lib/jspdf.umd.min.js'); return makeReport(w) }
+async function report(w) { await script('report.js' + VER); if (w[0] === 'p') await script('lib/jspdf.umd.min.js'); return makeReport(w) }
 load().catch(e => console.error(e)).finally(() => render());
 document.addEventListener('visibilitychange', () => { if (!document.hidden && P && Date.now() / 1e3 - (load.t || 0) > 1800) { load.t = Date.now() / 1e3; const o = P.fetched; load().then(() => { if (P.fetched !== o && !document.activeElement?.matches('input')) { const y = scrollY; render(); scrollTo(0, y) } }).catch(() => { }) } }); load.t = Date.now() / 1e3;
