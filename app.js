@@ -234,6 +234,52 @@ const btnR = (what, label) => `<button class="btn${what[0] === 'x' ? ' o' : ''}"
 let sel = []; const maxSel = 5;
 const cmpLink = a => '#banding=' + a.join(',');
 
+/* Addresses. The published site has a real page for every company, sector, and list (scripts/pages.mjs writes them),
+   because search engines ignore what comes after a #. Inside the code routes keep their short names, such as BBCA or
+   sektor-A; link() turns them into addresses. Without a <base> tag (local copy) or in the Android app, # links are used. */
+const PAIRS = 'BBCA-BBRI-BMRI-BBNI TLKM-ISAT-EXCL BYAN-AADI-ITMG-PTBA ICBP-MYOR-ULTJ-CMRY HMSP-GGRM-WIIM AMRT-MIDI-MAPI-ACES MIKA-HEAL-SILO SMGR-INTP-SMBR GOTO-BUKA-EMTK-DCII BBCA-BBRI BBCA-BMRI BBCA-BBNI BBRI-BMRI BBRI-BBNI BMRI-BBNI BBNI-BBTN BRIS-BTPS ARTO-BBYB BNGA-NISP TLKM-ISAT TLKM-EXCL ISAT-EXCL ADRO-AADI ADRO-PTBA PTBA-ITMG BYAN-AADI ICBP-INDF ICBP-MYOR UNVR-ICBP KLBF-SIDO HMSP-GGRM AMRT-MIDI SMGR-INTP ASII-UNTR ANTM-INCO ANTM-MDKA INCO-MBMA NCKL-MBMA GOTO-BUKA BREN-PGEO MEDC-PGAS CPIN-JPFA BSDE-CTRA PWON-SMRA MIKA-HEAL SILO-HEAL TOWR-TBIG MTEL-TOWR AALI-LSIP INKP-TKIM TPIA-BRPT MAPI-ACES'.split(' ').filter(x => x.split('-').every(c => by[c]));
+const PKEY = Object.fromEntries(PAIRS.map(x => [x.split('-').sort().join(), x.toLowerCase()]));
+const ROOT = document.querySelector('base')?.href || '', PATHS = !!ROOT && !window.IDXApp && location.href.startsWith(ROOT); if (ROOT && window.IDXApp) { document.querySelector('base').remove(); document.querySelector('header .logo').setAttribute('href', '#') }
+const secSlug = k => secName(k).toLowerCase().replace(/[^a-z0-9]+/g, '-'), secName = k => D.sec.find(x => x[0] === k)[2];
+const LONG = { metode: 'metodologi', banding: 'bandingkan' }, LISTS = ['emiten', 'sektor', 'skor', 'penilaian', 'banding', 'metode', 'kontak'];
+function link(h) {
+  h = h.replace(/^#/, ''); const [a, b] = h.split('='), at = b ? '#' + b : ''; if (!a) return '';
+  if (by[a]) return `saham/${a.toLowerCase()}/${at}`; if (/^sektor-[A-K]$/.test(a)) return `sektor/${secSlug(a.slice(-1))}/`;
+  if (a === 'banding' && b) { const k = PKEY[b.split(',').sort().join()]; return k ? `bandingkan/${k}/` : `bandingkan/?saham=${b}` }
+  if (a === 'emiten' && b) return 'emiten/#' + h; return LISTS.includes(a) ? `${LONG[a] || a}/${at}` : '#' + h;
+}
+const addr = h => PATHS ? ROOT + link(h) : '#' + h.replace(/^#/, '');
+const go = h => { if (!PATHS) { location.hash = h; return } history.pushState(0, '', addr(h)); render(1) };
+/* the route in its short form, read from the address bar */
+function here() {
+  const h = decodeURIComponent(location.hash.slice(1)); if (!PATHS) return h; const k = h.split('=')[0];
+  if (h && (by[k.toUpperCase()] || /^(sektor-[A-K]|rekomendasi|compare)$/.test(k) || LISTS.includes(k))) return h; /* an old # link */
+  const [a, b] = decodeURIComponent(location.pathname).slice(new URL(ROOT).pathname.length).toLowerCase().replace(/\/?(index\.html)?$/, '').split('/'), at = h ? '=' + h : '';
+  if (a === 'saham' && b) return b.toUpperCase() + at; if (a === 'sektor' && b) { const x = D.sec.find(x => secSlug(x[0]) === b); return x ? 'sektor-' + x[0] : 'sektor' }
+  if (a === 'bandingkan') { const l = b ? b.split('-').join() : new URLSearchParams(location.search).get('saham'); return 'banding' + (l ? '=' + l.toUpperCase() : '') }
+  return a ? (a === 'metodologi' ? 'metode' : a) + at : '';
+}
+function relink(root) { if (!PATHS || !root.querySelectorAll) return; for (const a of [...(root.matches?.('a') ? [root] : []), ...root.querySelectorAll('a')]) { const h = a.getAttribute('href'); if (h && h[0] === '#') a.setAttribute('href', addr(h)) } }
+
+/* page titles and descriptions, for the browser tab and for search results */
+function about(r) {
+  const n = nf(D.co.length), day = P ? wib(P.index[2]).d : '', S_ = ' | IDXMetrics';
+  if (r.p === 'company') {
+    const e = by[r.c], q = P && rate(e), s = P && score(e, 'all'), x = [ok(e.px) && L('harga ', 'price ') + rp(e.px), ok(e.per) && 'PER ' + M.per.f(e.per), ok(e.pbv) && 'PBV ' + M.pbv.f(e.pbv), ok(e.roe) && 'ROE ' + M.roe.f(e.roe), ok(e.dy) && e.dy > 0 && 'dividend yield ' + M.dy.f(e.dy), q && L('nilai wajar menurut model ', 'model fair value ') + px0(q.fair), s && L('skor ', 'score ') + s.t + L(' dari 100', ' out of 100')].filter(Boolean);
+    return [L(`Saham ${e.c}: Valuasi, Nilai Wajar, dan Kinerja ${e.n}`, `${e.c} Stock: Valuation, Fair Value, and Performance of ${e.n}`) + S_, L(`Analisis saham ${e.c} (${full(e)}) per ${day}: `, `${e.c} (${full(e)}) as of ${day}: `) + join_(x) + '.'];
+  }
+  if (r.p === 'sector') return [L(`Saham Sektor ${secN(r.k)}: Peringkat dan Valuasi ${SEC[r.k].co.length} Emiten`, `${secN(r.k)} Stocks: Ranking and Valuation of ${SEC[r.k].co.length} Companies`) + S_, L(`Daftar ${SEC[r.k].co.length} saham sektor ${secN(r.k)} di Bursa Efek Indonesia, lengkap dengan peringkat skor, PER, PBV, ROE, dividen, dan return.`, `All ${SEC[r.k].co.length} ${secN(r.k)} stocks on the Indonesia Stock Exchange, with score ranking, P/E, P/B, ROE, dividends, and returns.`)];
+  if (r.p === 'banding') { const v = (r.l || []).join(' vs. '); return [(v ? L(`${v}: Perbandingan Saham`, `${v}: Stock Comparison`) : L('Bandingkan Saham Indonesia', 'Compare Indonesian Stocks')) + S_, v ? L(`Perbandingan saham ${join_(r.l.map(c => `${c} (${by[c].n})`))}: valuasi, profitabilitas, pertumbuhan, dividen, dan kinerja saham.`, `${v} compared on valuation, profitability, growth, dividends, and share performance.`) : L('Bandingkan dua sampai lima saham di Bursa Efek Indonesia dari sisi valuasi, profitabilitas, pertumbuhan, utang, dan dividen.', 'Compare two to five stocks on the Indonesia Stock Exchange.')] }
+  return ({
+    emiten: [L(`Daftar ${n} Saham di Bursa Efek Indonesia`, `All ${n} Stocks on the Indonesia Stock Exchange`), L(`Daftar lengkap ${n} emiten BEI beserta harga saham, kapitalisasi pasar, PER, PBV, ROE, dan dividen; bisa disaring per sektor dan industri.`, `All ${n} IDX-listed companies with price, market cap, P/E, P/B, ROE, and dividends.`)],
+    sektor: [L('Sektor Saham BEI (IDX-IC): Valuasi dan Kinerja', 'IDX Stock Sectors (IDX-IC): Valuation and Performance'), L('Perbandingan 11 sektor saham di Bursa Efek Indonesia: jumlah emiten, kapitalisasi pasar, median PER, PBV, ROE, dan return.', 'The 11 IDX sectors compared by number of companies, market cap, and median P/E, P/B, ROE, and return.')],
+    skor: [L('Peringkat Skor Saham Indonesia', 'Indonesian Stock Score Ranking'), L('Peringkat saham Indonesia berdasarkan skor valuasi, profitabilitas, pertumbuhan, utang dan arus kas, serta dividen dan return.', 'Indonesian stocks ranked on valuation, profitability, growth, debt and cash flow, and dividends and return.')],
+    penilaian: [(BUY ? L('Rekomendasi Saham', 'Stock Recommendations') : L('Penilaian Saham', 'Stock Ratings')) + L(' dan Nilai Wajar Emiten BEI', ' and Fair Value of IDX Companies'), L('Nilai wajar saham Indonesia yang dihitung dengan DCF, laba residual, dan perbandingan emiten sejenis, lengkap dengan asumsi dan perhitungannya.', 'Fair value of Indonesian stocks from DCF, residual income, and peer comparison, with every assumption shown.')],
+    metode: [L('Metodologi dan Sumber Data', 'Methodology and Data Sources'), L('Cara IDXMetrics menghitung skor, rasio, dan nilai wajar saham, serta sumber datanya.', 'How IDXMetrics works out scores, ratios, and fair value, and where the data comes from.')],
+    kontak: [L('Kontak Kami', 'Contact Us'), L('Hubungi Patriot Snark untuk pertanyaan, koreksi data, kritik, atau saran tentang IDXMetrics.', 'Contact Patriot Snark with questions, corrections, or feedback about IDXMetrics.')]
+  }[r.p] || [L(`IDXMetrics: Bandingkan ${n} Saham di Bursa Efek Indonesia`, `IDXMetrics: Compare ${n} Stocks on the Indonesia Stock Exchange`).replace(/^/, ''), L(`Bandingkan valuasi, nilai wajar, profitabilitas, dividen, dan kinerja ${n} saham di Bursa Efek Indonesia. Gratis; harga diperbarui dua kali setiap hari bursa.`, `Compare valuation, fair value, profitability, dividends, and performance of ${n} Indonesian stocks. Free; prices updated twice every trading day.`)]).map((t, i) => i || r.p === 'home' ? t : t + S_);
+}
+
 const pages = {
   home() {
     const m = H.m.map(x => mlab(x)), ih = H['^JKSE'], big = [['Bank Besar', 'Big Banks', 'BBCA,BBRI,BMRI,BBNI'], ['Telekomunikasi', 'Telecoms', 'TLKM,ISAT,EXCL'], ['Batu Bara', 'Coal', 'BYAN,AADI,ITMG,PTBA'], ['Makanan dan Minuman', 'Food and Beverage', 'ICBP,MYOR,ULTJ,CMRY'], ['Rokok', 'Cigarettes', 'HMSP,GGRM,WIIM'], ['Ritel', 'Retail', 'AMRT,MIDI,MAPI,ACES'], ['Rumah Sakit', 'Hospitals', 'MIKA,HEAL,SILO,SIDO'.replace(',SIDO', '')], ['Semen', 'Cement', 'SMGR,INTP,SMBR'], ['Teknologi', 'Technology', 'GOTO,BUKA,EMTK,DCII']].filter(x => x[2].split(',').every(c => by[c]));
@@ -266,7 +312,7 @@ ${ratePart(e)}
 <section class="in sec"><div class="mh"><h2>${L('Pergerakan Harga Saham', 'Share Price')}</h2><div class="seg" id="yr" role="group">${[[12, L('1 Tahun', '1 Year')], [36, L('3 Tahun', '3 Years')], [59, L('5 Tahun', '5 Years')]].map(([v, n]) => `<button data-y="${v}" aria-pressed="${v === U.y}">${n}</button>`).join('')}</div></div><div id="pc"></div></section>
 <section class="in sec" id="fin"><p class="mut">${L('Memuat laporan…', 'Loading reports…')}</p></section>
 ${near.length ? `<section class="in sec"><h2>${L('Emiten Sejenis dengan Ukuran Serupa', 'Peers of a Similar Size')}</h2>${table([e, ...near], ['mc', 'per', 'pbv', 'roe', 'gs', 'dy', 'r12'], {})}</section>` : ''}
-<section class="in sec" id="prof">${fb && e.u === D.sub.findIndex(x => x[0] === 'Banks') && 'BBCA BBRI BMRI BBNI BNGA PNBN BRIS BTPN BNLI NISP BDMN BBTN MEGA BNII BJBR MAYA BJTM SDRA BTPS ARTO BBKP BBHI BBYB BBSI AGRO SUPA BSIM NOBU BANK'.includes(e.c) ? `<p>${L('Untuk rasio khusus perbankan seperti NPL, CAR, dan BOPO, lihat', 'For banking ratios such as NPL, CAR, and cost to income, see')} <a href="${fb + e.c.toLowerCase()}">${esc(e.n)} ${L('di', 'on')} PatriotSnark</a></p>` : ''}</section>`;
+<section class="in sec" id="prof">${fb && e.u === D.sub.findIndex(x => x[0] === 'Banks') && 'BBCA BBRI BMRI BBNI BNGA PNBN BRIS BTPN BNLI NISP BDMN BBTN MEGA BNII BJBR MAYA BJTM SDRA BTPS ARTO BBKP BBHI BBYB BBSI AGRO SUPA BSIM NOBU BANK'.includes(e.c) ? `<p>${L('Untuk rasio khusus perbankan seperti NPL, CAR, dan BOPO, lihat', 'For banking ratios such as NPL, CAR, and cost to income, see')} <a href="${fb.replace(/#bank-$/, L('id/bank/', 'bank/')) + e.c.toLowerCase()}/">${esc(e.n)} ${L('di', 'on')} PatriotSnark</a></p>` : ''}</section>`;
   },
   skor() {
     return `<section class="in sec"><h1>${L('Peringkat Skor Emiten', 'Company Score Ranking')}</h1><p class="sub">${L('Skor 0 sampai 100 menunjukkan seberapa baik kinerja suatu emiten dibandingkan dengan emiten lain dari lima aspek dengan bobot yang sama; ', 'Scores from 0 to 100 show how a company performs against others across five equally weighted areas; ')}<a href="#metode">${L('lihat cara menghitung skor', 'see how the score works')}</a></p>${kfl('sk')}<div id="kt" data-k="sk"></div></section>`;
@@ -297,7 +343,7 @@ ${kfl('rk')}<div id="kt" data-k="rk"></div></section>
 <label class="hp" aria-hidden="true">Website<input id="k-web" tabindex="-1" autocomplete="off"></label><div class="bt"><button class="btn" type="submit" id="ks">${L('Kirim', 'Send')}</button></div><p class="mut sm" id="kn" role="status">${FKEY ? L('Pesan langsung masuk ke Patriot Snark; pengirimannya memakai layanan Web3Forms', 'Your message goes straight to Patriot Snark; it is delivered through the Web3Forms service') : ''}</p></form></div></section>`;
   },
   banding() {
-    return `<section class="in sec"><div class="mh"><h1>${L('Bandingkan', 'Compare')}</h1>${sel.length > 1 ? `<div class="acts">${btnR('pv', L('Unduh Laporan PDF', 'Download PDF Report'))}${btnR('xv', 'Excel')}</div>` : ''}</div><p class="sub">${L('Pilih dua sampai lima emiten, baik dari sektor yang sama maupun berbeda', 'Choose two to five companies, from the same sector or different ones')}</p><div class="pk">${sel.map((c, i) => `<div class="c">${logo(by[c])}<b>${c}</b><button data-rm="${c}" aria-label="${L('Hapus', 'Remove')} ${c}">×</button></div>`).join('')}${sel.length < maxSel ? '<div class="sr" id="cs"></div>' : ''}</div></section>${sel.length ? cmpBody() : ''}`;
+    return `<section class="in sec"><div class="mh"><h1>${L('Bandingkan', 'Compare')}${sel.length > 1 ? ' ' + sel.join(' vs. ') : ''}</h1>${sel.length > 1 ? `<div class="acts">${btnR('pv', L('Unduh Laporan PDF', 'Download PDF Report'))}${btnR('xv', 'Excel')}</div>` : ''}</div><p class="sub">${L('Pilih dua sampai lima emiten, baik dari sektor yang sama maupun berbeda', 'Choose two to five companies, from the same sector or different ones')}</p><div class="pk">${sel.map((c, i) => `<div class="c">${logo(by[c])}<b>${c}</b><button data-rm="${c}" aria-label="${L('Hapus', 'Remove')} ${c}">×</button></div>`).join('')}${sel.length < maxSel ? '<div class="sr" id="cs"></div>' : ''}</div></section>${sel.length ? cmpBody() : ''}`;
   },
   metode() {
     const c = D.co, has = k => c.filter(e => ok(val(e, k))).length;
@@ -476,27 +522,30 @@ ${ser.length ? `<section class="in sec"><div class="mh"><h2>${L('Pergerakan Harg
 
 /* routing */
 function route() {
-  const h = decodeURIComponent(location.hash.slice(1)), [a, b] = h.split('='), up = a.toUpperCase();
+  const h = here(), [a, b] = h.split('='), up = a.toUpperCase();
   if (by[up]) return { p: 'company', c: up, a: b === 'nilai' ? b : '' }; if (a === 'banding' || a === 'compare') return { p: 'banding', l: (b || '').toUpperCase().split(',').filter(c => by[c]) }; if (/^sektor-[A-K]$/.test(a)) return { p: 'sector', k: a.slice(-1) }; if (a === 'emiten') return { p: 'emiten', f: b }; if (a === 'penilaian' || a === 'rekomendasi') return { p: 'penilaian', a: ['cara', 'wajar', 'risiko'].includes(b) ? b : '' }; return { p: ['sektor', 'metode', 'skor', 'kontak'].includes(a) ? a : 'home' };
 }
+const navBar = r => [['emiten', L('Emiten', 'Companies')], ['sektor', L('Sektor', 'Sectors')], ['skor', L('Skor', 'Scores')], ['penilaian', T(RP)], ['banding', L('Bandingkan', 'Compare')], ['metode', L('Metodologi', 'Methodology')], ['kontak', L('Kontak Kami', 'Contact Us')]].map(([k, n]) => `<a href="#${k}"${r.p === k || r.p === 'sector' && k === 'sektor' || r.p === 'company' && k === 'emiten' ? ' aria-current="page"' : ''}>${n}</a>`).join('');
+const footer = logoHtml => `<div class="in"><div>${logoHtml}<p class="sm" style="margin-top:8px">© 2026 Patriot Snark</p></div><div><p>${L('Informasi di IDXMetrics disediakan untuk tujuan informasi dan edukasi, bukan sebagai saran investasi. IDXMetrics bersifat independen dan tidak berafiliasi dengan Bursa Efek Indonesia, OJK, atau emiten mana pun.', 'IDXMetrics is provided for information and education and is not investment advice. It is independent and not affiliated with the Indonesia Stock Exchange, OJK, or any listed company.')}</p><p><b>${L('Sumber data:', 'Data sources:')}</b> ${L('BEI dan Yahoo Finance; ', 'Indonesia Stock Exchange and Yahoo Finance; ')}${P ? lo1(when()) : ''}</p><p><a href="#metode">${L('Metodologi dan Sumber Data', 'Methodology and Data Sources')}</a><br><a href="#kontak">${L('Kontak Kami', 'Contact Us')}</a><br><a href="https://patriotsnark.github.io/${L('id/', '')}">${L('PatriotSnark: Perbandingan Bank di Indonesia', 'PatriotSnark: Indonesian Banks Compared')}</a></p></div></div>`;
 function render(top) {
-  const r = route(), m = $('#m'); document.documentElement.lang = lang; for (const k in charts) delete charts[k];
-  $('#nav').innerHTML = [['emiten', L('Emiten', 'Companies')], ['sektor', L('Sektor', 'Sectors')], ['skor', L('Skor', 'Scores')], ['penilaian', T(RP)], ['banding', L('Bandingkan', 'Compare')], ['metode', L('Metodologi', 'Methodology')], ['kontak', L('Kontak Kami', 'Contact Us')]].map(([k, n]) => `<a href="#${k}"${r.p === k || r.p === 'sector' && k === 'sektor' || r.p === 'company' && k === 'emiten' ? ' aria-current="page"' : ''}>${n}</a>`).join('');
+  const r = route(), m = $('#m'); if (PATHS && location.hash && location.href.split('#')[0] + '#' + here() === decodeURIComponent(location.href)) history.replaceState(0, '', addr(here())); /* move old # links to their page */
+  document.documentElement.lang = lang; for (const k in charts) delete charts[k];
+  $('#nav').innerHTML = navBar(r);
   const cur = $('#nav [aria-current]'); $('#nav').scrollLeft = cur ? cur.offsetLeft - $('#nav').offsetLeft - 90 : 0;
   $$('.lng button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === lang));
-  search($('#hs'), { id: 'q1', ph: L('Cari kode atau nama emiten', 'Search by ticker or name'), pick: e => location.hash = e.c });
+  search($('#hs'), { id: 'q1', ph: L('Cari kode atau nama emiten', 'Search by ticker or name'), pick: e => go(e.c) });
   document.body.classList.toggle('home', r.p === 'home');
-  $('#f').innerHTML = `<div class="in"><div>${$('header .logo').outerHTML}<p class="sm" style="margin-top:8px">© 2026 Patriot Snark</p></div><div><p>${L('Informasi di IDXMetrics disediakan untuk tujuan informasi dan edukasi, bukan sebagai saran investasi. IDXMetrics bersifat independen dan tidak berafiliasi dengan Bursa Efek Indonesia, OJK, atau emiten mana pun.', 'IDXMetrics is provided for information and education and is not investment advice. It is independent and not affiliated with the Indonesia Stock Exchange, OJK, or any listed company.')}</p><p><b>${L('Sumber data:', 'Data sources:')}</b> ${L('BEI dan Yahoo Finance; ', 'Indonesia Stock Exchange and Yahoo Finance; ')}${P ? lo1(when()) : ''}</p><p><a href="#metode">${L('Metodologi dan Sumber Data', 'Methodology and Data Sources')}</a><br><a href="#kontak">${L('Kontak Kami', 'Contact Us')}</a></p></div></div>`;
+  $('#f').innerHTML = footer($('header .logo').outerHTML);
   if (!P) { m.innerHTML = `<div class="in sec"><h1 style="font-size:28px">${L('Data Harga Gagal Dimuat', 'Price Data Did Not Load')}</h1><p class="sub">${L('Periksa koneksi internet, lalu muat ulang halaman ini', 'Check your connection, then refresh this page')}</p></div>`; return }
-  if (r.p === 'banding') { if (location.hash.includes('=')) sel = [...new Set(r.l)].slice(0, maxSel); else if (sel.length) history.replaceState(0, '', cmpLink(sel)) }
-  if (r.p === 'emiten' && r.f) { const [s, i] = r.f.split(','); F.s = SEC[s] ? s : ''; F.i = i ?? ''; F.n = 50; history.replaceState(0, '', '#emiten') }
+  if (r.p === 'banding') { if (r.l.length) sel = [...new Set(r.l)].slice(0, maxSel); else if (sel.length) history.replaceState(0, '', addr(cmpLink(sel))) }
+  if (r.p === 'emiten' && r.f) { const [s, i] = r.f.split(','); F.s = SEC[s] ? s : ''; F.i = i ?? ''; F.n = 50; history.replaceState(0, '', addr('emiten')) }
   if (r.p === 'sector') { F.o = 'sc'; F.d = -1; F.n = 25 } else if (r.p === 'emiten' && F.o === 'sc' && !VW[F.v][1].includes('sc')) F.o = 'mc';
-  if (r.p === 'company') { const e = by[r.c]; U.g = ''; document.title = `${e.c}, ${e.n} | IDXMetrics` } else document.title = 'IDXMetrics: ' + ({ home: L('Bandingkan Semua Emiten di Bursa Efek Indonesia', 'Compare Every Company on the Indonesia Stock Exchange'), emiten: L('Daftar Emiten', 'All Companies'), sektor: L('Sektor', 'Sectors'), sector: r.k && secN(r.k), banding: L('Bandingkan', 'Compare') + ' ' + sel.join(', '), skor: L('Peringkat Skor Emiten', 'Company Score Ranking'), penilaian: BUY ? L('Rekomendasi Saham', 'Stock Recommendations') : L('Penilaian Saham', 'Stock Ratings'), metode: L('Metodologi', 'Methodology'), kontak: L('Kontak Kami', 'Contact Us') }[r.p]);
+  if (r.p === 'company') U.g = ''; document.title = about(r)[0];
   m.innerHTML = r.p === 'company' ? pages.company(by[r.c]) : r.p === 'sector' ? pages.sector(r.k) : pages[r.p]();
-  if (r.p === 'home') { search($('#bs'), { id: 'q2', ph: L('Cari emiten, misalnya BBCA atau Telkom', 'Search a company, e.g. BBCA or Telkom'), pick: e => location.hash = e.c }); drawMap('ch') }
-  if ($('#cs')) search($('#cs'), { id: 'q3', ph: sel.length ? L('Tambah emiten', 'Add a company') : L('Cari emiten', 'Search companies'), pick: e => { if (!sel.includes(e.c)) sel.push(e.c); location.hash = cmpLink(sel) } });
+  if (r.p === 'home') { search($('#bs'), { id: 'q2', ph: L('Cari emiten, misalnya BBCA atau Telkom', 'Search a company, e.g. BBCA or Telkom'), pick: e => go(e.c) }); drawMap('ch') }
+  if ($('#cs')) search($('#cs'), { id: 'q3', ph: sel.length ? L('Tambah emiten', 'Add a company') : L('Cari emiten', 'Search companies'), pick: e => { if (!sel.includes(e.c)) sel.push(e.c); go(cmpLink(sel)) } });
   if (r.p === 'company') { const e = by[r.c]; drawPos(e); drawPx(e); drawFin(e) }
-  list(); ktab(); tray(); if (top) scrollTo(0, 0); if (r.a) $('#' + r.a)?.scrollIntoView();
+  render.at = location.href; list(); ktab(); tray(); if (top) scrollTo(0, 0); if (r.a) $('#' + r.a)?.scrollIntoView();
 }
 /* contact form. The message goes to Patriot Snark's inbox through Web3Forms, using the public access key in config.js.
    Without a valid key the button opens the reader's own email instead. */
@@ -537,8 +586,13 @@ function ital(root) {
     if (/flex|grid/.test(getComputedStyle(p).display)) n.replaceWith(o); else n.replaceWith(...o.childNodes);
   }
 }
-new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) ital(n) }).observe(document.body, { childList: true, subtree: true });
-addEventListener('hashchange', () => render(1));
+new MutationObserver(l => { for (const m of l) for (const n of m.addedNodes) if (n.nodeType === 1 || n.nodeType === 3) { relink(n); ital(n) } }).observe(document.body, { childList: true, subtree: true });
+/* back and forward can fire both events, so draw each address once */
+for (const t of ['popstate', 'hashchange']) addEventListener(t, () => { if (render.at !== location.href) render(1) });
+document.addEventListener('click', e => { /* links between pages load without a full refresh */
+  const a = e.target.closest('a[href]'); if (!PATHS || !a || e.defaultPrevented || e.button || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || a.target || a.download || !a.href.startsWith(ROOT) || !/\/$/.test(a.pathname)) return;
+  e.preventDefault(); if (a.href !== location.href) history.pushState(0, '', a.href); render(1);
+});
 document.addEventListener('click', async e => {
   const t = e.target.closest('button,a'); if (!t) return; const d = t.dataset;
   if (d.l) { lang = d.l; try { localStorage.setItem('im-lang', lang) } catch (x) { } const y = scrollY; render(); scrollTo(0, y) }
@@ -553,7 +607,7 @@ document.addEventListener('click', async e => {
   else if (d.why) showWhy(t)
   else if (t.id === 'kmore') { K[$('#kt').dataset.k].n += 50; ktab() }
   else if (t.id === 'more') { F.n += 100; list() }
-  else if (d.rm) { sel = sel.filter(c => c !== d.rm); sel.length ? location.hash = cmpLink(sel) : (history.pushState(0, '', '#banding'), render()) }
+  else if (d.rm) { sel = sel.filter(c => c !== d.rm); go(sel.length ? cmpLink(sel) : 'banding') }
   else if (t.id === 'clr') { sel = []; $$('[data-pick]').forEach(x => x.checked = false); tray() }
   else if (d.rep) { const o = t.textContent; t.disabled = true; t.textContent = L('Menyiapkan…', 'Preparing…'); try { await report(d.rep) } catch (x) { console.error(x); t.textContent = L('Gagal, Coba Lagi', 'Failed, Try Again'); t.disabled = false; return } t.textContent = o; t.disabled = false }
 });
@@ -571,5 +625,6 @@ async function load() {
 /* report.js arrives only when someone downloads */
 const script = u => script[u] ||= new Promise((y, n) => { const s = document.createElement('script'); s.src = u; s.onload = y; s.onerror = () => { delete script[u]; n(u) }; document.head.append(s) });
 async function report(w) { await script('report.js' + VER); if (w[0] === 'p') await script('lib/jspdf.umd.min.js'); return makeReport(w) }
-load().catch(e => console.error(e)).finally(() => render());
+relink(document.body);
+load().catch(e => console.error(e)).finally(() => render()); /* start */
 document.addEventListener('visibilitychange', () => { if (!document.hidden && P && Date.now() / 1e3 - (load.t || 0) > 1800) { load.t = Date.now() / 1e3; const o = P.fetched; load().then(() => { if (P.fetched !== o && !document.activeElement?.matches('input')) { const y = scrollY; render(); scrollTo(0, y) } }).catch(() => { }) } }); load.t = Date.now() / 1e3;
