@@ -7,7 +7,7 @@ Bandingkan semua emiten di Bursa Efek Indonesia terhadap pasar, sektor, dan indu
 | `index.html`, `app.js` | Halaman dan logika situs |
 | `report.js`, `lib/` | Laporan PDF dan Excel, dibuat di browser pembaca |
 | `data/core.js`, `data/A.js` sampai `K.js` | Angka laporan keuangan, satu file rincian per sektor IDX-IC |
-| `prices.json`, `history.json` | Harga terakhir dan harga akhir bulan, ditulis otomatis |
+| `prices.json`, `history.json` | Harga terakhir, volume, dan harga akhir bulan, ditulis otomatis |
 | `logos/` | Logo emiten, satu gambar gabungan per sektor |
 | `scripts/` | Pembaru harga dan penyusun situs |
 | `.github/workflows/site.yml` | Jadwal cadangan, pemicu utamanya cron-job.org |
