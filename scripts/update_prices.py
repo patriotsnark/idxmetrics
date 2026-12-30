@@ -29,6 +29,7 @@ ENOUGH = dt.time(16, 5)      # from here on the clock says the closing auction i
 SETTLE = dt.time(16, 20)     # and from here on late reported trades are in too, so the figures are final
 MONTHS = 60
 MIN_SHARE = 0.85             # share of tickers that must arrive
+LIMIT = 36                   # IDX stops a share at 35% a day, so a bigger move is an error in the source
 
 
 def get(symbols, rng, interval):
@@ -58,6 +59,25 @@ def series(d):
         if c:
             out[dt.datetime.fromtimestamp(t, WIB).strftime("%Y-%m")] = c
     return out
+
+
+def recheck(codes, rows):
+    """Work out the daily change again from the closing prices of the last few days."""
+    for i in range(0, len(codes), 20):
+        part = codes[i:i + 20]
+        try:
+            got = get([c + ".JK" for c in part], "5d", "1d")
+        except RuntimeError:
+            got = {}
+        for c in part:
+            price, was, t = rows[c][:3]
+            today = dt.datetime.fromtimestamp(t, WIB).date()
+            d = got.get(c + ".JK") or {"indicators": {"quote": [{}]}}
+            closes = zip(d.get("timestamp") or [], d["indicators"]["quote"][0].get("close") or [])
+            before = [p for x, p in closes if p and dt.datetime.fromtimestamp(x, WIB).date() < today]
+            new = round((price / before[-1] - 1) * 100, 2) if before else None
+            rows[c][1] = new if new is not None and abs(new) <= LIMIT else None
+            print(f"{c}: change of {was}% is not possible, now {rows[c][1]}")
 
 
 def stage(day, last, now):
@@ -99,6 +119,8 @@ def main():
     before = dt.datetime.fromtimestamp(old["fetched"], WIB)
     settled = before.date().isoformat() > old["day"] or before.time() >= SETTLE
     have = (old["day"], 0 if old["session"] == "open" else 2 if settled else 1)
+    if not any(len(r) > 3 for r in old["rows"].values()):
+        have = ("", 0)           # saved before trading volume was added, so fetch once more
     if (day, found) <= have:
         print(f"Already have {old['day']} {old['session']}. Last trade on the exchange: {tick:%Y-%m-%d %H:%M} WIB.")
         output(False)
@@ -122,7 +144,7 @@ def main():
             if not p or p <= 0:
                 continue
             m = d["meta"]
-            rows[c] = [num(p), round(m.get("regularMarketChangePercent") or 0, 2), int(m["regularMarketTime"])]
+            rows[c] = [num(p), round(m.get("regularMarketChangePercent") or 0, 2), int(m["regularMarketTime"]), int(m.get("regularMarketVolume") or 0)]
             s = series(d)
             s[dt.datetime.fromtimestamp(m["regularMarketTime"], WIB).strftime("%Y-%m")] = p
             months[c] = s
@@ -134,6 +156,8 @@ def main():
         print(f"::error::Only {good} of {len(old['rows'])} quotes arrived. Keeping the previous prices.")
         output(False)
         return 1
+
+    recheck([c for c in months if abs(rows[c][1]) > LIMIT], rows)
 
     idx = series(index)
     idx[day[:7]] = index["meta"]["regularMarketPrice"]
