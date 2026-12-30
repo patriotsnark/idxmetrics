@@ -294,7 +294,7 @@ ${kfl('rk')}<div id="kt" data-k="rk"></div></section>
     const fd = (k, n, el, note) => `<div class="fd"><label for="k-${k}">${n}${note ? ` <span>(${note})</span>` : ''}</label>${el}<p class="er" id="e-${k}" hidden></p></div>`, inp = (k, x) => `<input id="k-${k}" name="${k}" aria-describedby="e-${k}" ${x}>`;
     return `<section class="in sec"><h1>${L('Kontak Kami', 'Contact Us')}</h1><p class="sub">${L('Sampaikan pertanyaan, koreksi data, kritik, atau saran untuk IDXMetrics', 'Send questions, data corrections, or feedback about IDXMetrics')}</p><div class="ct"><div><h2>Patriot Snark</h2><p>Email: <a href="mailto:${MAIL}">${MAIL}</a></p></div>
 <form id="kf" novalidate>${fd('nama', L('Nama', 'Name'), inp('nama', 'autocomplete="name" maxlength="100" required'))}${fd('ent', L('Entitas', 'Organisation'), inp('ent', 'autocomplete="organization" maxlength="120"'), L('opsional', 'optional'))}${fd('kon', L('Email atau Nomor Telepon', 'Email or Phone Number'), inp('kon', 'maxlength="120" required'))}${fd('isi', L('Pesan, Kritik, atau Saran', 'Message, Criticism, or Suggestion'), `<textarea id="k-isi" name="isi" rows="6" maxlength="1500" aria-describedby="e-isi" required></textarea>`)}
-<div class="bt"><button class="btn" type="submit" value="app">${L('Kirim lewat Email', 'Send by Email')}</button><button class="btn o" type="submit" value="gmail">${L('Kirim lewat Gmail', 'Send with Gmail')}</button></div><p class="mut sm" id="kn" role="status">${L('Email akan terbuka dengan pesan yang sudah terisi, lalu tekan Kirim di sana. IDXMetrics tidak menyimpan data dari formulir ini.', 'Your email will open with the message filled in, then press Send there. IDXMetrics does not store anything from this form.')}</p></form></div></section>`;
+<label class="hp" aria-hidden="true">Website<input id="k-web" tabindex="-1" autocomplete="off"></label><div class="bt"><button class="btn" type="submit" id="ks">${L('Kirim', 'Send')}</button></div><p class="mut sm" id="kn" role="status">${FKEY ? L('Pesan langsung masuk ke Patriot Snark; pengirimannya memakai layanan Web3Forms', 'Your message goes straight to Patriot Snark; it is delivered through the Web3Forms service') : ''}</p></form></div></section>`;
   },
   banding() {
     return `<section class="in sec"><div class="mh"><h1>${L('Bandingkan', 'Compare')}</h1>${sel.length > 1 ? `<div class="acts">${btnR('pv', L('Unduh Laporan PDF', 'Download PDF Report'))}${btnR('xv', 'Excel')}</div>` : ''}</div><p class="sub">${L('Pilih dua sampai lima emiten, baik dari sektor yang sama maupun berbeda', 'Choose two to five companies, from the same sector or different ones')}</p><div class="pk">${sel.map((c, i) => `<div class="c">${logo(by[c])}<b>${c}</b><button data-rm="${c}" aria-label="${L('Hapus', 'Remove')} ${c}">×</button></div>`).join('')}${sel.length < maxSel ? '<div class="sr" id="cs"></div>' : ''}</div></section>${sel.length ? cmpBody() : ''}`;
@@ -484,7 +484,7 @@ function render(top) {
   $('#nav').innerHTML = [['emiten', L('Emiten', 'Companies')], ['sektor', L('Sektor', 'Sectors')], ['skor', L('Skor', 'Scores')], ['penilaian', T(RP)], ['banding', L('Bandingkan', 'Compare')], ['metode', L('Metodologi', 'Methodology')], ['kontak', L('Kontak Kami', 'Contact Us')]].map(([k, n]) => `<a href="#${k}"${r.p === k || r.p === 'sector' && k === 'sektor' || r.p === 'company' && k === 'emiten' ? ' aria-current="page"' : ''}>${n}</a>`).join('');
   const cur = $('#nav [aria-current]'); $('#nav').scrollLeft = cur ? cur.offsetLeft - $('#nav').offsetLeft - 90 : 0;
   $$('.lng button').forEach(b => b.setAttribute('aria-pressed', b.dataset.l === lang));
-  search($('#hs'), { id: 'q1', ph: L('Cari kode atau nama emiten', 'Search by ticker or name'), pick: e => location.hash = e.c }); $('#hs').hidden = r.p === 'home'; $('#hs').style.display = r.p === 'home' ? 'none' : '';
+  search($('#hs'), { id: 'q1', ph: L('Cari kode atau nama emiten', 'Search by ticker or name'), pick: e => location.hash = e.c });
   document.body.classList.toggle('home', r.p === 'home');
   $('#f').innerHTML = `<div class="in"><div>${$('header .logo').outerHTML}<p class="sm" style="margin-top:8px">© 2026 Patriot Snark</p></div><div><p>${L('Informasi di IDXMetrics disediakan untuk tujuan informasi dan edukasi, bukan sebagai saran investasi. IDXMetrics bersifat independen dan tidak berafiliasi dengan Bursa Efek Indonesia, OJK, atau emiten mana pun.', 'IDXMetrics is provided for information and education and is not investment advice. It is independent and not affiliated with the Indonesia Stock Exchange, OJK, or any listed company.')}</p><p><b>${L('Sumber data:', 'Data sources:')}</b> ${L('BEI dan Yahoo Finance; ', 'Indonesia Stock Exchange and Yahoo Finance; ')}${P ? lo1(when()) : ''}</p><p><a href="#metode">${L('Metodologi dan Sumber Data', 'Methodology and Data Sources')}</a><br><a href="#kontak">${L('Kontak Kami', 'Contact Us')}</a></p></div></div>`;
   if (!P) { m.innerHTML = `<div class="in sec"><h1 style="font-size:28px">${L('Data Harga Gagal Dimuat', 'Price Data Did Not Load')}</h1><p class="sub">${L('Periksa koneksi internet, lalu muat ulang halaman ini', 'Check your connection, then refresh this page')}</p></div>`; return }
@@ -498,18 +498,29 @@ function render(top) {
   if (r.p === 'company') { const e = by[r.c]; drawPos(e); drawPx(e); drawFin(e) }
   list(); ktab(); tray(); if (top) scrollTo(0, 0); if (r.a) $('#' + r.a)?.scrollIntoView();
 }
-/* contact form: a static site cannot send mail, so it hands the message to the reader's own email */
-const MAIL = 'patriot.snark1@gmail.com';
-document.addEventListener('submit', e => {
+/* contact form. The message goes to Patriot Snark's inbox through Web3Forms, using the public access key in config.js.
+   Without a valid key the button opens the reader's own email instead. */
+const MAIL = 'patriot.snark1@gmail.com', FKEY = (String(window.IM_CONFIG?.formKey || '').match(/[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}/i) || [''])[0];
+document.addEventListener('submit', async e => {
   if (e.target.id !== 'kf') return; e.preventDefault(); const v = k => $('#k-' + k).value.trim(), bad = {}, c = v('kon');
   if (!v('nama')) bad.nama = L('Isi nama terlebih dahulu', 'Enter your name');
   if (!c) bad.kon = L('Isi email atau nomor telepon', 'Enter an email or phone number'); else if (!/^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/.test(c) && !(/^[+()\d\s.-]+$/.test(c) && c.replace(/\D/g, '').length >= 8)) bad.kon = L('Periksa kembali; contohnya nama@email.com atau 0812 3456 7890', 'Check this; for example name@email.com or +62 812 3456 7890');
   if (!v('isi')) bad.isi = L('Tulis pesan terlebih dahulu', 'Write a message');
   for (const k of ['nama', 'kon', 'isi']) { const p = $('#e-' + k); p.textContent = bad[k] || ''; p.hidden = !bad[k]; $('#k-' + k).setAttribute('aria-invalid', !!bad[k]) }
   const f1 = Object.keys(bad)[0]; if (f1) { $('#k-' + f1).focus(); return }
-  const su = encodeURIComponent(L('Pesan untuk IDXMetrics dari ', 'Message for IDXMetrics from ') + v('nama')), bo = encodeURIComponent([`${L('Nama', 'Name')}: ${v('nama')}`, v('ent') && `${L('Entitas', 'Organisation')}: ${v('ent')}`, `${L('Email atau Nomor Telepon', 'Email or Phone Number')}: ${c}`, '', v('isi')].filter((x, i) => x || i === 3).join('\n').replace(/\r?\n/g, '\r\n'));
-  const a = document.createElement('a'); if (e.submitter?.value === 'gmail') { a.href = `https://mail.google.com/mail/?view=cm&fs=1&to=${MAIL}&su=${su}&body=${bo}`; a.target = '_blank'; a.rel = 'noopener' } else a.href = `mailto:${MAIL}?subject=${su}&body=${bo}`;
-  document.body.append(a); a.click(); a.remove(); $('#kn').textContent = L(`Pesan sudah disiapkan; tekan Kirim di email yang terbuka. Jika tidak ada yang terbuka, gunakan tombol Gmail atau tulis langsung ke ${MAIL}`, `Your message is ready; press Send in the email that opens. If nothing opens, use the Gmail button or write to ${MAIL}`);
+  const n = $('#kn'), b = $('#ks'), say = (t, c) => { if (!n.isConnected) return; n.className = c + ' sm'; n.textContent = t }, title = `IDXMetrics: ${L('pesan dari', 'message from')} ${v('nama')}`;
+  if (!FKEY) { location.href = `mailto:${MAIL}?subject=${encodeURIComponent(title)}&body=${encodeURIComponent(`${v('nama')}\n${v('ent')}\n${c}\n\n${v('isi')}`.replace(/\r?\n/g, '\r\n'))}`; return }
+  if (b.disabled) return; b.disabled = true; b.textContent = L('Mengirim...', 'Sending...'); say('', 'mut');
+  const mail = c.includes('@'), stop = new AbortController(), tm = setTimeout(() => stop.abort(), 20000); let done = false;
+  try {
+    if (!$('#k-web').value) { /* only bots fill in the hidden field */
+      const q = await fetch('https://api.web3forms.com/submit', { method: 'POST', signal: stop.signal, headers: { 'Content-Type': 'application/json', Accept: 'application/json' }, body: JSON.stringify({ access_key: FKEY, subject: title, from_name: 'IDXMetrics', ...(mail ? { email: c } : {}), Nama: v('nama'), Entitas: v('ent') || '-', [mail ? 'Email Pengirim' : 'Nomor Telepon']: c, Pesan: v('isi') }) });
+      done = q.ok && (await q.json()).success === true;
+    }
+  } catch (x) { }
+  clearTimeout(tm); b.disabled = false; b.textContent = L('Kirim', 'Send');
+  if (done) { e.target.reset(); say(L('Pesan terkirim. Terima kasih atas masukannya.', 'Message sent. Thank you for your feedback.'), 'ok2') }
+  else say(L(`Pesan belum terkirim. Periksa koneksi internet lalu coba lagi, atau tulis ke ${MAIL}.`, `The message was not sent. Check your connection and try again, or write to ${MAIL}.`), 'no2');
 });
 /* foreign terms are set in italics on the Indonesian pages */
 const FXT = "Heatmap|Top (?:Gainer|Loser|Volume|Value)|[Dd]ividend(?: [Yy]ield)?|[Yy]ield|[Rr]eturn|[Dd]isclaimer|Current Ratio|Department Store|(?<=[Pp]erusahaan )[Hh]olding|e-commerce|[Ee]mail|Buy|Hold|Sell";
