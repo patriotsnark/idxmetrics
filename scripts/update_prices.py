@@ -6,6 +6,9 @@ The exchange itself decides whether there is anything to do. The script reads wh
 Jakarta Composite last traded. A weekend or exchange holiday shows no new session, so
 nothing is changed. That also means a late or repeated run is harmless.
 
+Timetable, Monday to Friday: 09:10 opening prices, 16:10 closing prices. Runs at 09:25 and
+16:25 repeat them, to catch a slow source and trades reported up to 16:15.
+
 Prints changed=true or changed=false for the workflow. Exit code 1 means too few quotes came back.
 """
 import datetime as dt
@@ -22,7 +25,8 @@ ROOT = pathlib.Path(os.environ.get("SITE_ROOT", pathlib.Path(__file__).resolve()
 HOSTS = os.environ.get("QUOTE_HOSTS", "https://query1.finance.yahoo.com https://query2.finance.yahoo.com").split()
 WIB = dt.timezone(dt.timedelta(hours=7))
 CLOSE = dt.time(15, 45)      # an index tick at or after this belongs to the closing session
-SETTLE = dt.time(16, 20)     # and is only final once the clock has passed this
+ENOUGH = dt.time(16, 5)      # from here on the clock says the closing auction is over
+SETTLE = dt.time(16, 20)     # and from here on late reported trades are in too, so the figures are final
 MONTHS = 60
 MIN_SHARE = 0.85             # share of tickers that must arrive
 
@@ -56,6 +60,24 @@ def series(d):
     return out
 
 
+def stage(day, last, now):
+    """0 opening, 1 closing price, 2 closing price that is final."""
+    if now.date() > day:
+        return 2
+    if last < CLOSE or now.time() < ENOUGH:
+        return 0
+    return 2 if now.time() >= SETTLE else 1
+
+
+def expected(now):
+    """What a run at the fixed times should find. None at any other time."""
+    if now.weekday() < 5 and dt.time(9, 5) <= now.time() < dt.time(9, 20):
+        return now.date(), 0
+    if now.weekday() < 5 and ENOUGH <= now.time() < SETTLE:
+        return now.date(), 1
+    return None
+
+
 def output(changed):
     print(f"changed={str(changed).lower()}")
 
@@ -63,14 +85,21 @@ def output(changed):
 def main():
     old = json.loads((ROOT / "prices.json").read_text())
     hist = json.loads((ROOT / "history.json").read_text())
-    index = get(["^JKSE"], "5y", "1mo")["^JKSE"]
-    tick = dt.datetime.fromtimestamp(index["meta"]["regularMarketTime"], WIB)
-    now = dt.datetime.fromtimestamp(float(os.environ.get("NOW", time.time())), WIB)
+    for wait in range(6):        # the source can lag a little, so give it up to four minutes
+        index = get(["^JKSE"], "5y", "1mo")["^JKSE"]
+        tick = dt.datetime.fromtimestamp(index["meta"]["regularMarketTime"], WIB)
+        now = dt.datetime.fromtimestamp(float(os.environ.get("NOW", time.time())), WIB)
+        found = stage(tick.date(), tick.time(), now)
+        want = expected(now)
+        if not want or (tick.date(), found) >= want or wait == 5:
+            break
+        time.sleep(float(os.environ.get("PAUSE", 48)))
     day = tick.date().isoformat()
-    ended = tick.time() >= CLOSE and (now.date() > tick.date() or now.time() >= SETTLE) or now.date() > tick.date()
-    session = "close" if ended else "open"
-    have = (old["day"], {"open": 0, "close": 1}[old["session"]])
-    if (day, 1 if ended else 0) <= have:
+    session = "close" if found else "open"
+    before = dt.datetime.fromtimestamp(old["fetched"], WIB)
+    settled = before.date().isoformat() > old["day"] or before.time() >= SETTLE
+    have = (old["day"], 0 if old["session"] == "open" else 2 if settled else 1)
+    if (day, found) <= have:
         print(f"Already have {old['day']} {old['session']}. Last trade on the exchange: {tick:%Y-%m-%d %H:%M} WIB.")
         output(False)
         return 0
